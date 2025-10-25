@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Usuarios (PHP + XAMPP)</title>
+    <style>
+        body { font-family: sans-serif; margin: 2em; background-color: #f4f4f4; }
+        form { background: #fff; border: 1px solid #ccc; padding: 1.5em; margin-bottom: 1em; border-radius: 8px; }
+        h1, h2 { color: #333; }
+        input, select, button { display: block; margin-bottom: 1em; width: 300px; padding: 8px; font-size: 1em; }
+        button { background-color: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        .user-list { list-style: none; padding: 0; }
+        .user-list li { background: #fff; border: 1px solid #ddd; padding: 1em; margin-bottom: 0.5em; display: flex; justify-content: space-between; align-items: center; }
+        .user-list button { width: auto; padding: 5px 10px; margin-left: 0.5em; font-size: 0.9em; }
+        .btn-edit { background-color: #ffc107; }
+        .btn-delete { background-color: #dc3545; }
+        .btn-view { background-color: #17a2b8; }
+    </style>
+</head>
+<body>
+
+    <h1>Gestión de Usuarios (XAMPP + PHP + VS Code)</h1>
+
+    <form id="userForm">
+        <h2 id="formTitle">Crear Nuevo Usuario</h2>
+        <input type="hidden" id="userId">
+        
+        <label for="nombre">Nombre:</label>
+        <input type="text" id="nombre" required>
+        
+        <label for="email">Correo Electrónico:</label>
+        <input type="email" id="email" required>
+        
+        <label for="password">Password (dejar en blanco para no cambiar al editar):</label>
+        <input type="password" id="password">
+        
+        <label for="telefono">Teléfono:</label>
+        <input type="tel" id="telefono">
+        
+        <label for="perfil">Perfil de Usuario:</label>
+        <select id="perfil">
+            <option value="cliente">Cliente</option>
+            <option value="admin">Admin</option>
+            <option value="editor">Editor</option>
+        </select>
+        
+        <button type="submit">Guardar Usuario</button>
+        <button type="button" id="btnCancel" style="display: none; background-color: #6c757d;">Cancelar Edición</button>
+    </form>
+
+    <h2>Lista de Usuarios</h2>
+    <ul id="userList" class="user-list">
+        </ul>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const userForm = document.getElementById('userForm');
+            const userList = document.getElementById('userList');
+            const userIdField = document.getElementById('userId');
+            const btnCancel = document.getElementById('btnCancel');
+            const formTitle = document.getElementById('formTitle');
+
+            // --- DESPLEGAR (Leer) ---
+            async function fetchUsers() {
+                // CORREGIDO:
+                const response = await fetch('api_leer.php');
+                const users = await response.json();
+                
+                userList.innerHTML = ''; // Limpiar lista
+                users.forEach(user => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `
+                        <div>
+                            <strong>${user.nombre}</strong> (${user.email})<br>
+                            <small>Perfil: ${user.perfil}</small>
+                        </div>
+                        <div>
+                            <button onclick="editUser(${user.id})" class="btn-edit">Editar</button>
+                            <button onclick="deleteUser(${user.id})" class="btn-delete">Remover</button>
+                            <button onclick="viewUser(${user.id})" class="btn-view">Ver Detalles</button>
+                        </div>
+                    `;
+                    userList.appendChild(li);
+                });
+            }
+
+            // --- CREAR / ACTUALIZAR ---
+            userForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                
+                const id = userIdField.value;
+                
+                // CORREGIDO:
+                const url = id ? `api_actualizar.php?id=${id}` : 'api_crear.php';
+                const method = id ? 'PUT' : 'POST'; 
+
+                const data = {
+                    nombre: document.getElementById('nombre').value,
+                    email: document.getElementById('email').value,
+                    telefono: document.getElementById('telefono').value,
+                    perfil: document.getElementById('perfil').value,
+                };
+                
+                const password = document.getElementById('password').value;
+                if (password) {
+                    data.password = password;
+                }
+
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                
+                const result = await response.json();
+
+                if (response.ok) {
+                    alert(result.mensaje);
+                    resetForm();
+                    fetchUsers();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            });
+            
+            function resetForm() {
+                userForm.reset();
+                userIdField.value = '';
+                btnCancel.style.display = 'none';
+                formTitle.textContent = 'Crear Nuevo Usuario';
+                document.getElementById('password').placeholder = "Password";
+            }
+
+            // --- Funciones para botones (enlazadas globalmente) ---
+
+            // Cargar datos en el formulario para EDITAR
+            window.editUser = async (id) => {
+                // CORREGIDO:
+                const response = await fetch(`api_leer_detalle.php?id=${id}`);
+                const user = await response.json();
+                
+                userIdField.value = user.id;
+                document.getElementById('nombre').value = user.nombre;
+                document.getElementById('email').value = user.email;
+                document.getElementById('telefono').value = user.telefono;
+                document.getElementById('perfil').value = user.perfil;
+                document.getElementById('password').value = ''; 
+                document.getElementById('password').placeholder = "(Dejar en blanco para no cambiar)";
+                
+                formTitle.textContent = 'Actualizar Usuario';
+                btnCancel.style.display = 'inline-block';
+                window.scrollTo(0, 0); // Subir al formulario
+            };
+
+            // REMOVER
+            window.deleteUser = async (id) => {
+                if (!confirm('¿Estás seguro de que quieres eliminar este usuario?')) return;
+
+                // CORREGIDO:
+                const response = await fetch(`api_borrar.php?id=${id}`, { method: 'DELETE' });
+                const result = await response.json();
+                
+                if (response.ok) {
+                    alert(result.mensaje);
+                    fetchUsers();
+                } else {
+                    alert('Error: ' + result.error);
+                }
+            };
+            
+            // Ver Detalles (incluyendo 'n' direcciones y 'n' pagos)
+            window.viewUser = async (id) => {
+                // CORREGIDO:
+                const response = await fetch(`api_leer_detalle.php?id=${id}`);
+                const user = await response.json();
+                
+                let detalles = `Detalles de ${user.nombre}:\n\n`;
+                detalles += `Email: ${user.email}\n`;
+                detalles += `Teléfono: ${user.telefono}\n\n`;
+                
+                detalles += 'Direcciones:\n';
+                if (user.direcciones && user.direcciones.length > 0) {
+                    user.direcciones.forEach(d => {
+                        detalles += ` - ${d.etiqueta || ''}: ${d.direccion_completa}\n`;
+                    });
+                } else {
+                    detalles += ' (Ninguna)\n';
+                }
+
+                detalles += '\nMétodos de Pago:\n';
+                if (user.metodos_pago && user.metodos_pago.length > 0) {
+                    user.metodos_pago.forEach(m => {
+                        detalles += ` - ${m.tipo_metodo}: ${m.detalles}\n`;
+                    });
+                } else {
+                    detalles += ' (Ninguno)\n';
+                }
+                
+                alert(detalles);
+            };
+
+            // Botón Cancelar Edición
+            btnCancel.addEventListener('click', resetForm);
+
+            // Carga inicial
+            fetchUsers();
+        });
+    </script>
+</body>
+</html>
